@@ -67,6 +67,32 @@ describe('database repositories', () => {
     expect(cursor.xUsername).toBe('handsdiff');
   });
 
+  it('records cursor success and failure state', async () => {
+    const cursorsRepository = createCursorsRepository(pool);
+
+    await cursorsRepository.upsertCursor({
+      xUserId: '101',
+      xUsername: 'handsdiff',
+    });
+
+    const success = await cursorsRepository.markPollSuccess({
+      xUserId: '101',
+      xUsername: 'handsdiff',
+      lastSeenPostId: '1911111111111111111',
+      polledAt: new Date('2026-04-14T15:05:00.000Z'),
+    });
+    const failed = await cursorsRepository.markPollFailure({
+      xUserId: '101',
+      message: 'timeline fetch failed',
+      failedAt: new Date('2026-04-14T15:06:00.000Z'),
+    });
+
+    expect(success.lastSeenPostId).toBe('1911111111111111111');
+    expect(success.lastPolledAt?.toISOString()).toBe('2026-04-14T15:05:00.000Z');
+    expect(failed.lastErrorMessage).toBe('timeline fetch failed');
+    expect(failed.lastErrorAt?.toISOString()).toBe('2026-04-14T15:06:00.000Z');
+  });
+
   it('inserts posts', async () => {
     const postsRepository = createPostsRepository(pool);
 
@@ -87,5 +113,45 @@ describe('database repositories', () => {
 
     expect(post.xPostId).toBe('1911111111111111111');
     expect(post.isQuote).toBe(false);
+  });
+
+  it('upserts duplicate posts by x post id', async () => {
+    const postsRepository = createPostsRepository(pool);
+
+    const inserted = await postsRepository.insertPost({
+      xPostId: '1911111111111111111',
+      xUserId: '101',
+      xUsername: 'handsdiff',
+      xName: 'Hands Diff',
+      postUrl: 'https://x.com/handsdiff/status/1911111111111111111',
+      text: 'hello world',
+      postedAt: new Date('2026-04-14T15:00:00.000Z'),
+      conversationId: '1911111111111111111',
+      isQuote: false,
+      quotedPostId: null,
+      media: [],
+      rawPayload: { id: '1911111111111111111', version: 1 },
+    });
+    const duplicate = await postsRepository.insertPost({
+      xPostId: '1911111111111111111',
+      xUserId: '101',
+      xUsername: 'handsdiff',
+      xName: 'Hands Diff Updated',
+      postUrl: 'https://x.com/handsdiff/status/1911111111111111111',
+      text: 'hello world updated',
+      postedAt: new Date('2026-04-14T15:00:00.000Z'),
+      conversationId: '1911111111111111111',
+      isQuote: true,
+      quotedPostId: '1910000000000000000',
+      media: [{ mediaKey: '3_1', type: 'photo' }],
+      rawPayload: { id: '1911111111111111111', version: 2 },
+    });
+
+    const countResult = await pool.query<{ count: string }>('select count(*) from xt_posts');
+
+    expect(duplicate.id).toBe(inserted.id);
+    expect(duplicate.isQuote).toBe(true);
+    expect(duplicate.quotedPostId).toBe('1910000000000000000');
+    expect(countResult.rows[0]?.count).toBe('1');
   });
 });
