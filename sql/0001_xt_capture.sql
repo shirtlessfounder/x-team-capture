@@ -35,3 +35,17 @@ create table if not exists xt_user_cursors (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_roles
+    WHERE rolname = 'niyant'
+  ) THEN
+    GRANT ALL PRIVILEGES ON TABLE xt_posts TO niyant;
+    GRANT ALL PRIVILEGES ON TABLE xt_user_cursors TO niyant;
+    GRANT ALL PRIVILEGES ON SEQUENCE xt_posts_id_seq TO niyant;
+    GRANT ALL PRIVILEGES ON SEQUENCE xt_user_cursors_id_seq TO niyant;
+  END IF;
+END $$;
